@@ -1,0 +1,28 @@
+{
+  "name": "finora",
+  "version": "1.0.0",
+  "description": "Sistema financeiro para gerenciar cobranças. Você cadastra clientes e serviços e cria ordens de serviço (OS) com o valor, a data e o status de cada uma.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "concurrently --raw \"npm --prefix ./frontend run dev\" \"npm --prefix ./backend run dev\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MarceloM1g/finora.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/MarceloM1g/finora/issues"
+  },
+  "homepage": "https://github.com/MarceloM1g/finora#readme",
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

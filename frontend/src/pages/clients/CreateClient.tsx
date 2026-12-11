@@ -5,7 +5,15 @@ import { useToast } from "../../components/toast/ToastProvider";
 import api from "../../lib/api";
 import { LoadingBtn } from "../../components/loading/LoadingBtn";
 
-export default function CreateClient() {
+type CreateClientProps = {
+  inModal?: boolean;
+  onSuccess?: () => void;
+};
+
+export default function CreateClient({
+  inModal,
+  onSuccess,
+}: CreateClientProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
 
@@ -15,6 +23,7 @@ export default function CreateClient() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    e.stopPropagation();
 
     if (!name?.trim()) {
       toast("Preencha o campo nome", "error");
@@ -33,6 +42,7 @@ export default function CreateClient() {
 
       setName("");
       setEmail("");
+      onSuccess?.();
     } catch (error) {
       console.error(error);
       toast("Erro ao cadastrar Cliente", "error");
@@ -43,14 +53,16 @@ export default function CreateClient() {
 
   return (
     <main className="w-full max-w-[1200px] mx-auto px-4 py-8">
-      <header className="flex items-center gap-2 text-base text-gray-400">
-        <User className="text-primary" size={16} aria-hidden="true" />
-        <Link to="/clients" className="hover:text-white transition-colors">
-          Clientes
-        </Link>
-        <span aria-hidden="true">/</span>
-        <h1 className="text-white">Cadastrar clientes</h1>
-      </header>
+      {!inModal && (
+        <header className="flex items-center gap-2 text-base text-gray-400">
+          <User className="text-primary" size={16} aria-hidden="true" />
+          <Link to="/clients" className="hover:text-white transition-colors">
+            Clientes
+          </Link>
+          <span aria-hidden="true">/</span>
+          <h1 className="text-white">Cadastrar clientes</h1>
+        </header>
+      )}
 
       <section
         className="w-full max-w-[600px] mx-auto mt-6"

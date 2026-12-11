@@ -126,12 +126,37 @@ export async function deletePayment(req: Request, res: Response) {
       where: {
         userId: req.user.id,
         id,
+        status: {
+          not: "FINALIZED",
+        },
       },
     });
 
     if (result.count === 0) {
-      return res.status(404).json({
-        error: "OS não encontrado",
+      const payment = await prisma.payment.findFirst({
+        where: {
+          id,
+          userId: req.user.id,
+        },
+        select: {
+          status: true,
+        },
+      });
+
+      if (!payment) {
+        return res.status(404).json({
+          error: "Ordem de Serviço não encontrada",
+        });
+      }
+
+      if (payment?.status === "FINALIZED") {
+        return res.status(409).json({
+          error: "Uma Ordem de Serviço finalizada não pode ser excluída",
+        });
+      }
+
+      return res.status(409).json({
+        error: "Não foi possível excluir a Ordem de Serviço",
       });
     }
 
@@ -148,6 +173,12 @@ export async function deletePayment(req: Request, res: Response) {
 export async function updatePayment(req: Request, res: Response) {
   try {
     const result = UpdatePaymentSchema.safeParse(req.body);
+
+    if (!result.success) {
+      return res.status(400).json({
+        error: "Dados inválidos",
+      });
+    }
 
     const { id } = req.params;
 
@@ -170,15 +201,9 @@ export async function updatePayment(req: Request, res: Response) {
       });
     }
 
-    if (payment.status === "FINALIZED") {
-      return res.status(400).json({
-        error: "Esta Ordem de Serviço já foi finalizada",
-      });
-    }
-
-    if (!result.success) {
-      return res.status(400).json({
-        error: "Dados inválidos",
+    if (payment.status !== "PENDING") {
+      return res.status(409).json({
+        error: "Esta Ordem de Serviço não pode ser editada",
       });
     }
 
@@ -227,13 +252,7 @@ export async function updatePayment(req: Request, res: Response) {
     }
 
     const data = {
-      ...(clientId !== undefined && {
-        client: {
-          connect: {
-            id: clientId,
-          },
-        },
-      }),
+      ...(clientId !== undefined && { clientId }),
       ...(price !== undefined && { amount: price }),
       ...(date !== undefined && { date }),
       ...(time !== undefined && { time }),
@@ -241,14 +260,20 @@ export async function updatePayment(req: Request, res: Response) {
     };
 
     await prisma.$transaction(async (tx) => {
-      if (Object.keys(data).length > 0) {
-        await tx.payment.update({
-          where: {
-            id: payment.id,
-            userId: req.user.id,
-          },
-          data,
-        });
+      const updated = await tx.payment.updateMany({
+        where: {
+          id: payment.id,
+          userId: req.user.id,
+          status: "PENDING",
+        },
+        data: {
+          ...data,
+          status: "PENDING",
+        },
+      });
+
+      if (updated.count === 0) {
+        throw new Error("OS_NOT_EDITABLE");
       }
 
       if (serviceIds !== undefined) {
@@ -273,6 +298,12 @@ export async function updatePayment(req: Request, res: Response) {
       message: "OS atualizada com sucesso!",
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "OS_NOT_EDITABLE") {
+      return res.status(409).json({
+        error: "A Ordem de Serviço não pode mais ser editada",
+      });
+    }
+
     console.error(error);
 
     return res.status(500).json({
@@ -296,7 +327,7 @@ export async function finalizePayment(req: Request, res: Response) {
         id,
         userId: req.user.id,
         status: {
-          not: "FINALIZED",
+          notIn: ["FINALIZED", "CANCELLED"],
         },
       },
       data: {
@@ -306,7 +337,7 @@ export async function finalizePayment(req: Request, res: Response) {
 
     if (result.count === 0) {
       return res.status(404).json({
-        error: "OS não encontrada ou já finalizada",
+        error: "OS não encontrada ou não pode ser finalizada!",
       });
     }
 
@@ -318,6 +349,86 @@ export async function finalizePayment(req: Request, res: Response) {
 
     return res.status(500).json({
       error: "Erro ao finalizar OS",
+    });
+  }
+}
+
+export async function cancelPayment(req: Request, res: Response) {
+  try {
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        error: "ID da Ordem de Serviço inválido",
+      });
+    }
+
+    const result = await prisma.payment.updateMany({
+      where: {
+        id,
+        userId: req.user.id,
+        status: {
+          notIn: ["FINALIZED", "CANCELLED"],
+        },
+      },
+      data: {
+        status: "CANCELLED",
+      },
+    });
+
+    if (result.count === 0) {
+      return res.status(404).json({
+        error: "OS não encontrada ou não pode ser cancelada!",
+      });
+    }
+
+    return res.status(200).json({
+      message: "OS cancelada com sucesso!",
+    });
+  } catch (error) {
+    console.log(error);
+
+    return res.status(500).json({
+      error: "Erro ao cancelar OS",
+    });
+  }
+}
+
+export async function reopenOs(req: Request, res: Response) {
+  try {
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        error: "ID da Ordem de Serviço inválido",
+      });
+    }
+
+    const result = await prisma.payment.updateMany({
+      where: {
+        id,
+        userId: req.user.id,
+        status: "CANCELLED",
+      },
+      data: {
+        status: "PENDING",
+      },
+    });
+
+    if (result.count === 0) {
+      return res.status(404).json({
+        error: "OS não encontrada ou não pode ser reaberta!",
+      });
+    }
+
+    return res.status(200).json({
+      message: "OS reaberta com sucesso!",
+    });
+  } catch (error) {
+    console.log(error);
+
+    return res.status(500).json({
+      error: "Erro ao reabrir OS",
     });
   }
 }

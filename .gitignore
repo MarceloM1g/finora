@@ -1,3 +1,15 @@
+# Backend - ferramentas de IA
 /backend/.agents/
 /backend/.claude/
 /backend/.windsurf/
+
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build
+dist/

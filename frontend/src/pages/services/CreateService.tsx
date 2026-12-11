@@ -5,7 +5,15 @@ import { useToast } from "../../components/toast/ToastProvider";
 import api from "../../lib/api";
 import { LoadingBtn } from "../../components/loading/LoadingBtn";
 
-export default function CreateService() {
+type CreateClientProps = {
+  inModal?: boolean;
+  onSuccess?: () => void;
+};
+
+export default function CreateService({
+  inModal,
+  onSuccess,
+}: CreateClientProps) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
 
@@ -15,6 +23,7 @@ export default function CreateService() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    e.stopPropagation();
 
     if (!name?.trim() || !price?.trim()) {
       toast("Preencha todos os campos", "error");
@@ -40,6 +49,7 @@ export default function CreateService() {
 
       setName("");
       setPrice("");
+      onSuccess?.();
     } catch (error) {
       console.error(error);
       toast("Erro ao cadastrar serviço", "error");
@@ -50,14 +60,16 @@ export default function CreateService() {
 
   return (
     <main className="w-full max-w-[1200px] mx-auto px-4 py-8">
-      <header className="flex items-center gap-2 text-base text-gray-400">
-        <Wrench className="text-primary" size={16} aria-hidden="true" />
-        <Link to="/services" className="hover:text-white transition-colors">
-          Serviços
-        </Link>
-        <span aria-hidden="true">/</span>
-        <h1 className="text-white">Cadastrar serviço</h1>
-      </header>
+      {!inModal && (
+        <header className="flex items-center gap-2 text-base text-gray-400">
+          <Wrench className="text-primary" size={16} aria-hidden="true" />
+          <Link to="/services" className="hover:text-white transition-colors">
+            Serviços
+          </Link>
+          <span aria-hidden="true">/</span>
+          <h1 className="text-white">Cadastrar serviço</h1>
+        </header>
+      )}
 
       <section
         className="w-full max-w-[600px] mx-auto mt-6"

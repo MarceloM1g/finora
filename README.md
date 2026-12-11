@@ -4,9 +4,10 @@ Sistema financeiro para gerenciar cobranças. Você cadastra clientes e serviço
 
 🔗 **Demo:** https://finora-phi-tawny.vercel.app
 
-## Screenshots
-
+## Home
 ![Página inicial](docs/screenshots/s1.png)
+
+## Listagem de OS
 ![Ordens de serviço](docs/screenshots/s2.png)
 
 ## Funcionalidades
@@ -124,6 +125,7 @@ Todas as rotas, exceto `register`, `login` e `logout`, exigem autenticação.
 | GET, POST | `/payments` | Listar e criar ordens de serviço |
 | PUT, DELETE | `/payments/:id` | Editar e excluir OS |
 | PATCH | `/payments/:id/finalize` | Finalizar OS |
+| PATCH | `/payments/:id/cancel` | Cancelar OS |
 
 ## Scripts
 

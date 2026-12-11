@@ -10,6 +10,8 @@ import {
   Bookmark,
   CheckCircle,
   ChevronDown,
+  SlidersVertical,
+  ChevronRight,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { Loading } from "../../components/loading/Loading";
@@ -31,9 +33,16 @@ export default function Payments() {
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [selectedOsId, setSelectedOsId] = useState<string | null>(null);
 
-  const [openFilterByStatusMenu, setOpenFilterByStatusMenu] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const [selectedStatus, setSelectedStatus] = useState(() => {
     return localStorage.getItem("status-filter") || "";
+  });
+
+  const [selectedOrder, setSelectedOrder] = useState<string>(() => {
+    return localStorage.getItem("payment-order") || "default";
   });
 
   const { toast } = useToast();
@@ -66,8 +75,11 @@ export default function Payments() {
     }
   }
 
-  const formatBRL = (value: number) =>
-    value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const formatBRL = (value: number | string) =>
+    Number(value).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+    });
 
   /* Filtro de busca */
   const filteredPayments = payments.filter((payment) => {
@@ -88,6 +100,10 @@ export default function Payments() {
       matchesStatus
     );
   });
+
+  const activeFiltersCount = [searchName, searchService, selectedStatus].filter(
+    Boolean,
+  ).length;
 
   /* Deletar OS */
   async function deletePayment(id: string) {
@@ -120,6 +136,11 @@ export default function Payments() {
     localStorage.setItem("status-filter", selectedStatus);
   }, [selectedStatus]);
 
+  /* Salvar Preferencia por Ordenação */
+  useEffect(() => {
+    localStorage.setItem("payment-order", selectedOrder);
+  }, [selectedOrder]);
+
   /* Config de estilos */
   const paymentStatusConfig = {
     PENDING: {
@@ -129,11 +150,11 @@ export default function Payments() {
     },
     FINALIZED: {
       label: "Finalizada",
-      className: "bg-green-500/80 text-wgite font-semibold border-green-500/20",
+      className: "bg-green-500/80 text-white font-semibold border-green-500/20",
     },
     CANCELLED: {
       label: "Cancelado",
-      className: "bg-red-500/10 text-red-500 border-red-500/20",
+      className: "bg-red-500/80 text-white font-semibold border-red-500/20",
     },
     OVERDUE: {
       label: "Atrasado",
@@ -159,6 +180,8 @@ export default function Payments() {
   }, []);
 
   async function finishOs(id: string) {
+    setIsSubmitting(true);
+
     try {
       await api.patch(`/payments/${id}/finalize`);
       toast("OS Finalizada com sucesso!", "success");
@@ -175,17 +198,96 @@ export default function Payments() {
       } else {
         toast("Ocorreu um erro inesperado.", "error");
       }
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
+  async function cancelOs(id: string) {
+    try {
+      await api.patch(`/payments/${id}/cancel`);
+      toast("OS Cancelada!", "success");
+      await reloadPayments();
+    } catch (error) {
+      console.error(error);
+      setOpenMenuId(null);
+      if (axios.isAxiosError(error)) {
+        toast(
+          error.response?.data?.error ??
+            "Não foi possível conectar ao servidor.",
+          "error",
+        );
+      } else {
+        toast("Ocorreu um erro inesperado.", "error");
+      }
+    }
+  }
+
+  async function reopenOs(id: string) {
+    try {
+      await api.patch(`/payments/${id}/reopen`);
+      toast("OS foi Reaberta!", "success");
+      await reloadPayments();
+    } catch (error) {
+      console.error(error);
+      setOpenMenuId(null);
+      if (axios.isAxiosError(error)) {
+        toast(
+          error.response?.data?.error ??
+            "Não foi possível conectar ao servidor.",
+          "error",
+        );
+      } else {
+        toast("Ocorreu um erro inesperado.", "error");
+      }
+    }
+  }
+
+  const activePayments = filteredPayments.filter((payment) => {
+    return payment.status !== "CANCELLED";
+  });
+
   /* Valor Total de OS renderizada no array */
-  const totalFilteredPayments = filteredPayments.reduce((acc, payment) => {
+  const totalFilteredPayments = activePayments.reduce((acc, payment) => {
     const total = payment.items.reduce((acc, item) => {
       return acc + Number(String(item.price).replace(",", "."));
     }, 0);
 
     return acc + total;
   }, 0);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const sortedPayments =
+    selectedOrder === "nearest"
+      ? [...filteredPayments].sort((a, b) => {
+          const dateA = new Date(`${a.date}T00:00:00`);
+          const dateB = new Date(`${b.date}T00:00:00`);
+
+          const isFutureA = dateA >= today;
+          const isFutureB = dateB >= today;
+
+          // Futuras sempre antes das passadas
+          if (isFutureA !== isFutureB) {
+            return isFutureA ? -1 : 1;
+          }
+
+          // Futuras: da mais próxima para a mais distante
+          if (isFutureA) {
+            return (
+              dateA.getTime() - dateB.getTime() ||
+              (a.time ?? "").localeCompare(b.time ?? "")
+            );
+          }
+
+          // Passadas: da mais recente para a mais antiga
+          return (
+            dateB.getTime() - dateA.getTime() ||
+            (b.time ?? "").localeCompare(a.time ?? "")
+          );
+        })
+      : filteredPayments;
 
   if (loading) {
     return <Loading />;
@@ -250,7 +352,8 @@ export default function Payments() {
                   await finishOs(selectedOsId);
                   setSelectedOsId(null);
                 }}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 font-semibold text-secondary transition-all hover:brightness-110 active:scale-[0.98]"
+                disabled={isSubmitting}
+                className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-2 font-semibold text-green-500 transition-all hover:bg-foreground/5 active:scale-[0.98]"
               >
                 <CheckCircle size={19} />
                 Finalizar Ordem de Serviço
@@ -258,17 +361,22 @@ export default function Payments() {
 
               <button
                 type="button"
-                onClick={() => setSelectedOsId(null)}
-                className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 font-medium text-foreground/70 transition-colors hover:bg-white/10"
+                onClick={async () => {
+                  await cancelOs(selectedOsId);
+                  setSelectedOsId(null);
+                }}
+                className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-2 font-semibold text-red-500 transition-all hover:hover:bg-foreground/5 active:scale-[0.98]"
               >
-                Cancelar
+                <X />
+                Cancelar Ordem de Serviço
               </button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="bg-secondary p-4 rounded-xl mt-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+      {/* Barra de ações: sempre visível */}
+      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Link
           to="/payments/create"
           className="bg-primary rounded-xl px-4 py-3 inline-flex items-center justify-center gap-2 shrink-0"
@@ -279,118 +387,153 @@ export default function Payments() {
           </span>
         </Link>
 
-        {/* Filtrar por Nome */}
-        <div className="relative flex-1">
-          <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-          />
-
-          <input
-            type="text"
-            value={searchName}
-            onChange={(event) => setSearchName(event.target.value)}
-            placeholder="Buscar por Cliente"
-            className="w-full rounded-xl border border-white/10 bg-secondary py-3 pl-10 pr-4 text-foreground outline-none transition-colors focus:border-primary"
-          />
-        </div>
-
-        {/* Filtrar por Serviço */}
-        <div className="relative flex-1">
-          <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-          />
-
-          <input
-            type="text"
-            value={searchService}
-            onChange={(event) => setSearchService(event.target.value)}
-            placeholder="Buscar por Serviço"
-            className="w-full rounded-xl border border-white/10 bg-secondary py-3 pl-10 pr-4 text-foreground outline-none transition-colors focus:border-primary"
-          />
-        </div>
-
-        {/* Filtrar por Status */}
-        <div className="relative flex-1">
-          <button
-            type="button"
-            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-secondary py-3 px-3 text-foreground outline-none transition-colors hover:border-primary focus:border-primary"
-            onClick={() => setOpenFilterByStatusMenu(!openFilterByStatusMenu)}
-          >
-            <Bookmark size={18} className="text-gray-400" />
-
-            <span className="flex-1 text-left">
-              {selectedStatus === "FINALIZED"
-                ? "Finalizado"
-                : selectedStatus === "PENDING"
-                  ? "Pendente"
-                  : "Filtrar por Status"}
-            </span>
-
-            <ChevronDown
-              size={18}
-              className={`text-gray-400 transition-transform ${
-                openFilterByStatusMenu ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          {openFilterByStatusMenu && (
-            <div className="absolute left-0 top-full z-50 mt-2 w-full rounded-xl border border-foreground/10 bg-background p-2 shadow-xl">
-              <button
-                type="button"
-                className={`w-full rounded-lg p-2 text-left text-sm transition`}
-                onClick={() => {
-                  setSelectedStatus("");
-                  setOpenFilterByStatusMenu(false);
-                }}
-              >
-                Todos
-              </button>
-
-              <button
-                type="button"
-                className={`w-full rounded-lg p-2 text-left text-sm transition ${
-                  selectedStatus === "PENDING"
-                    ? "bg-primary text-secondary"
-                    : "hover:bg-foreground/5"
-                }`}
-                onClick={() => {
-                  setSelectedStatus(
-                    selectedStatus === "PENDING" ? "" : "PENDING",
-                  );
-                  setOpenFilterByStatusMenu(false);
-                }}
-              >
-                Pendente
-              </button>
-
-              <button
-                type="button"
-                className={`w-full rounded-lg p-2 text-left text-sm transition ${
-                  selectedStatus === "FINALIZED"
-                    ? "bg-primary text-secondary"
-                    : "hover:bg-foreground/5"
-                }`}
-                onClick={() => {
-                  setSelectedStatus(
-                    selectedStatus === "FINALIZED" ? "" : "FINALIZED",
-                  );
-                  setOpenFilterByStatusMenu(false);
-                }}
-              >
-                Finalizado
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Total de OS */}
-        <div>
-          <span>Total de OS: {formatBRL(totalFilteredPayments)}</span>
-        </div>
+        <span>Total de OS: {formatBRL(totalFilteredPayments)}</span>
       </div>
+
+      {/* Painel de filtros */}
+      <section className="mt-4 rounded-xl bg-secondary">
+        <button
+          type="button"
+          onClick={() => setShowFilters(!showFilters)}
+          aria-expanded={showFilters}
+          aria-controls="painel-filtros"
+          className="flex w-full items-center gap-3 p-4 text-left"
+        >
+          <SlidersVertical
+            size={18}
+            className="text-primary"
+            aria-hidden="true"
+          />
+          <span className="font-semibold">Filtros</span>
+
+          {activeFiltersCount > 0 && (
+            <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold">
+              {activeFiltersCount}
+            </span>
+          )}
+
+          <ChevronRight
+            size={20}
+            aria-hidden="true"
+            className={`ml-auto text-gray-400 transition-transform duration-300 ${
+              showFilters ? "rotate-90" : ""
+            }`}
+          />
+        </button>
+
+        <div
+          id="painel-filtros"
+          className={`grid transition-[grid-template-rows,visibility] duration-300 ease-in-out ${
+            showFilters
+              ? "visible grid-rows-[1fr]"
+              : "invisible grid-rows-[0fr]"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="grid grid-cols-1 gap-4 p-4 pt-0 sm:grid-cols-2 lg:grid-cols-3">
+              {/* Cliente */}
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="search-name"
+                  className="text-sm text-foreground/70"
+                >
+                  Cliente
+                </label>
+                <div className="relative">
+                  <Search
+                    size={18}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                  <input
+                    id="search-name"
+                    type="text"
+                    value={searchName}
+                    onChange={(event) => setSearchName(event.target.value)}
+                    placeholder="Buscar por Cliente"
+                    className="w-full rounded-xl border border-white/10 bg-secondary py-3 pl-10 pr-4 text-foreground outline-none transition-colors focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              {/* Serviço */}
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="search-service"
+                  className="text-sm text-foreground/70"
+                >
+                  Serviço
+                </label>
+                <div className="relative">
+                  <Search
+                    size={18}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                  <input
+                    id="search-service"
+                    type="text"
+                    value={searchService}
+                    onChange={(event) => setSearchService(event.target.value)}
+                    placeholder="Buscar por Serviço"
+                    className="w-full rounded-xl border border-white/10 bg-secondary py-3 pl-10 pr-4 text-foreground outline-none transition-colors focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              {/* Situação */}
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="filter-status"
+                  className="text-sm text-foreground/70"
+                >
+                  Situação
+                </label>
+                <div className="relative">
+                  <select
+                    id="filter-status"
+                    value={selectedStatus}
+                    onChange={(event) => setSelectedStatus(event.target.value)}
+                    className="w-full appearance-none rounded-xl border border-white/10 bg-secondary py-3 pl-3 pr-10 text-foreground outline-none transition-colors hover:border-primary focus:border-primary"
+                  >
+                    <option value="">Todos</option>
+                    <option value="PENDING">Pendente</option>
+                    <option value="FINALIZED">Finalizado</option>
+                    <option value="CANCELLED">Cancelado</option>
+                  </select>
+                  <ChevronDown
+                    size={18}
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                </div>
+              </div>
+
+              {/* Ordenar */}
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="filter-order"
+                  className="text-sm text-foreground/70"
+                >
+                  Ordenar por
+                </label>
+                <div className="relative">
+                  <select
+                    id="filter-order"
+                    value={selectedOrder}
+                    onChange={(event) => setSelectedOrder(event.target.value)}
+                    className="w-full appearance-none rounded-xl border border-white/10 bg-secondary py-3 pl-3 pr-10 text-foreground outline-none transition-colors hover:border-primary focus:border-primary"
+                  >
+                    <option value="default">Normal</option>
+                    <option value="nearest">Data mais próxima</option>
+                  </select>
+                  <ChevronDown
+                    size={18}
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section
         className="w-full max-w-[900px] mx-auto mt-6"
@@ -416,10 +559,10 @@ export default function Payments() {
                 </span>
               </Link>
             </div>
-          ) : filteredPayments.length === 0 ? (
+          ) : sortedPayments.length === 0 ? (
             <p className="text-center">Nenhum resultado encontrado</p>
           ) : (
-            filteredPayments.map((payment) => {
+            sortedPayments.map((payment) => {
               const total = payment.items.reduce((acc, item) => {
                 return acc + Number(String(item.price).replace(",", "."));
               }, 0);
@@ -503,44 +646,62 @@ export default function Payments() {
                             ref={menuRef}
                             className="absolute right-0 top-full z-20 mt-2 w-44 overflow-hidden rounded-xl border border-white/2 bg-secondary p-1.5"
                           >
-                            {payment.status !== "FINALIZED" && (
+                            {payment.status === "CANCELLED" ? (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSelectedPayment(payment);
+                                onClick={async () => {
+                                  await reopenOs(payment.id);
                                   setOpenMenuId(null);
                                 }}
                                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/80 transition-colors hover:bg-primary/10 hover:text-primary"
                               >
                                 <Pencil size={16} aria-hidden="true" />
-                                <span>Editar OS</span>
+                                <span>Reabrir OS</span>
                               </button>
+                            ) : (
+                              <>
+                                {payment.status !== "FINALIZED" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedPayment(payment);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/80 transition-colors hover:bg-primary/10 hover:text-primary"
+                                    >
+                                      <Pencil size={16} aria-hidden="true" />
+                                      <span>Editar OS</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedOsId(payment.id);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/80 transition-colors hover:bg-primary/10 hover:text-primary"
+                                    >
+                                      <Bookmark size={16} aria-hidden="true" />
+                                      <span>Status</span>
+                                    </button>
+                                  </>
+                                )}
+
+                                <div className="my-1 border-t border-white/5" />
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    deletePayment(payment.id);
+                                  }}
+                                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                                >
+                                  <Trash2 size={16} aria-hidden="true" />
+                                  <span>Excluir OS</span>
+                                </button>
+                              </>
                             )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedOsId(payment.id);
-                                setOpenMenuId(null);
-                              }}
-                              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/80 transition-colors hover:bg-primary/10 hover:text-primary"
-                            >
-                              <Bookmark size={16} aria-hidden="true" />
-                              <span>Status</span>
-                            </button>
-
-                            <div className="my-1 border-t border-white/5" />
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                deletePayment(payment.id);
-                              }}
-                              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                              <span>Excluir OS</span>
-                            </button>
                           </div>
                         )}
                       </div>

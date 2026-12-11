@@ -158,6 +158,26 @@ export default function PaymentForm({ payment, onSuccess }: Props) {
     }
   }
 
+  async function loadClients() {
+    try {
+      const response = await api.get("/clients");
+      setClients(response.data.clients);
+    } catch (error) {
+      console.error(error);
+      toast("Erro ao atualizar clientes", "error");
+    }
+  }
+
+  async function loadService() {
+    try {
+      const response = await api.get("/services");
+      setServices(response.data.services);
+    } catch (error) {
+      console.error(error);
+      toast("Erro ao atualizar serviços", "error");
+    }
+  }
+
   if (loading) {
     return <Loading />;
   }
@@ -250,6 +270,7 @@ export default function PaymentForm({ payment, onSuccess }: Props) {
                 selectedClient={selectedClient}
                 onToggle={toggleClient}
                 onClose={() => setIsClientsModalOpen(false)}
+                onClientCreated={loadClients}
               />
             )}
 
@@ -321,6 +342,7 @@ export default function PaymentForm({ payment, onSuccess }: Props) {
                 selectedServices={selectedServices}
                 onToggle={toggleService}
                 onClose={() => setIsServicesModalOpen(false)}
+                onServiceCreated={loadService}
               />
             )}
           </div>

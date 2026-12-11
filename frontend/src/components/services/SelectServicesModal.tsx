@@ -2,12 +2,15 @@ import { useState, useEffect } from "react";
 import type { Service } from "../../types/service";
 import { X, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
+import { createPortal } from "react-dom";
+import CreateService from "../../pages/services/CreateService";
 
 type ServiceCardProps = {
   services: Service[];
   selectedServices: string[];
   onToggle: (serviceId: string) => void;
   onClose: () => void;
+  onServiceCreated: () => void;
 };
 
 export default function ServiceCard({
@@ -15,9 +18,10 @@ export default function ServiceCard({
   selectedServices,
   onToggle,
   onClose,
+  onServiceCreated,
 }: ServiceCardProps) {
   const [searchName, setSearchName] = useState("");
-
+  const [openCreateService, setOpenCreateService] = useState(false);
   const filteredService = services.filter((service) => {
     return service.name.toLowerCase().includes(searchName.toLowerCase());
   });
@@ -50,6 +54,35 @@ export default function ServiceCard({
         className="flex h-[80vh] w-full max-w-2xl flex-col rounded-xl bg-background shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
+        {openCreateService &&
+          createPortal(
+            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+              <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl bg-background p-4">
+                <button
+                  type="button"
+                  onClick={() => setOpenCreateService(false)}
+                  className="absolute right-3 top-3"
+                  aria-label="Fechar cadastro"
+                >
+                  <X className="text-white" size={30} />
+                </button>
+
+                <h2 className="font-semibold text-foreground">
+                  Cadastrar mais Serviço
+                </h2>
+
+                <CreateService
+                  inModal
+                  onSuccess={async () => {
+                    setOpenCreateService(false);
+                    await onServiceCreated();
+                  }}
+                />
+              </div>
+            </div>,
+            document.body,
+          )}
+
         <header className="bg-secondary rounded-xl mb-4">
           <div className="flex justify-end p-2">
             <button
@@ -67,15 +100,16 @@ export default function ServiceCard({
               Escolha os serviços, ou cadastre um novo.
             </h2>
 
-            <Link
-              to="/services/create"
+            <button
+              type="button"
+              onClick={() => setOpenCreateService(true)}
               className="bg-primary rounded-xl px-4 py-3 inline-flex items-center justify-center gap-2 shrink-0"
             >
               <Plus className="text-secondary" size={18} strokeWidth={2.5} />
               <span className="text-base font-semibold text-secondary">
                 Cadastrar mais Serviço
               </span>
-            </Link>
+            </button>
           </div>
 
           <div className="p-2">
