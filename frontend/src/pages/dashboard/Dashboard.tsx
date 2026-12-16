@@ -1,9 +1,33 @@
 import { useAuth } from "../../contexts/AuthContext";
-import { House, CircleDollarSign, Wrench, User  } from "lucide-react";
+import { House, CircleDollarSign, Wrench, User } from "lucide-react";
 import { Link } from "react-router-dom";
+import api from "../../lib/api";
+import { useToast } from "../../components/toast/ToastProvider";
+import { useEffect, useState } from "react";
+
+interface Summary {
+  finalizedPaymentsTotal: number;
+  finalizedPaymentsCount: number;
+}
 
 export default function Dashboard() {
+  const [summary, setSummary] = useState<Summary>({
+    finalizedPaymentsTotal: 0,
+    finalizedPaymentsCount: 0,
+  });
+
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+
   const { user } = useAuth();
+  const { toast } = useToast();
+
+  const currentYear = new Date().getFullYear();
+
+  const years = Array.from(
+    { length: 5 },
+    (_, index) => currentYear - 2 + index,
+  );
 
   const dashboardItems = [
     {
@@ -26,6 +50,26 @@ export default function Dashboard() {
     },
   ];
 
+  useEffect(() => {
+    async function getDashboardSummary() {
+      try {
+        const response = await api.get("/dashboard/summary", {
+          params: {
+            month: selectedMonth,
+            year: selectedYear,
+          },
+        });
+        setSummary(response.data);
+        console.log(response.data);
+      } catch (error) {
+        console.log(error);
+        toast("Erro ao carregar Informações", "error");
+      }
+    }
+
+    getDashboardSummary();
+  }, [selectedMonth, selectedYear, toast]);
+
   return (
     <main className="w-full max-w-[1200px] mx-auto px-4 py-8">
       <div className="flex items-center gap-2 text-base text-gray-400">
@@ -33,6 +77,78 @@ export default function Dashboard() {
         <p className="text-white">Início</p>
       </div>
       <p className="text-xl font-semibold mt-4">Olá, {user?.name}</p>
+
+      <div className="mt-6 space-y-5">
+        {/* Filtros */}
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(Number(e.target.value))}
+            className="cursor-pointer rounded-lg border border-[#30343D] bg-[#0F1116] px-4 py-3 text-sm text-white outline-none transition focus:border-[#36BBFF]"
+          >
+            {years.map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(Number(e.target.value))}
+            className="cursor-pointer rounded-lg border border-[#30343D] bg-[#0F1116] px-4 py-3 text-sm text-white outline-none transition focus:border-[#36BBFF]"
+          >
+            <option value={1}>Janeiro</option>
+            <option value={2}>Fevereiro</option>
+            <option value={3}>Março</option>
+            <option value={4}>Abril</option>
+            <option value={5}>Maio</option>
+            <option value={6}>Junho</option>
+            <option value={7}>Julho</option>
+            <option value={8}>Agosto</option>
+            <option value={9}>Setembro</option>
+            <option value={10}>Outubro</option>
+            <option value={11}>Novembro</option>
+            <option value={12}>Dezembro</option>
+          </select>
+        </div>
+
+        {/* Indicadores */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Valor total */}
+          <div className="rounded-xl bg-[#0F1116] p-5 transition hover:border-[#36BBFF]/50">
+            <div className="flex items-center justify-between">
+              <span className="text-lg text-gray-100">Valor total</span>
+            </div>
+
+            <p className="mt-4 text-3xl font-semibold text-white">
+              {Number(summary.finalizedPaymentsTotal).toLocaleString("pt-BR", {
+                style: "currency",
+                currency: "BRL",
+              })}
+            </p>
+
+            <p className="mt-1 text-xs text-gray-300">
+              Em serviços finalizados
+            </p>
+          </div>
+
+          {/* OS finalizadas */}
+          <div className="rounded-xl bg-[#0F1116] p-5 transition hover:border-[#36BBFF]/50">
+            <div className="flex items-center justify-between">
+              <span className="text-lg text-gray-100">OS Finalizadas</span>
+            </div>
+
+            <p className="mt-4 text-3xl font-semibold text-white">
+              {summary.finalizedPaymentsCount}
+            </p>
+
+            <p className="mt-1 text-xs text-gray-300">
+              Ordens de serviço concluídas
+            </p>
+          </div>
+        </div>
+      </div>
 
       <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {dashboardItems.map((item) => (

@@ -4,7 +4,11 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-export default function DashboardNavbar() {
+type DashboardNavbarProps = {
+  onMenuClick: () => void;
+};
+
+export default function DashboardNavbar({ onMenuClick }: DashboardNavbarProps) {
   const { user, logout } = useAuth();
   const [menu, setMenu] = useState(false);
 
@@ -65,6 +69,7 @@ export default function DashboardNavbar() {
           type="button"
           className="rounded-lg border border-white/10 p-2 text-foreground transition hover:border-primary/40 hover:text-primary md:hidden"
           aria-label="Abrir menu"
+          onClick={onMenuClick}
         >
           ☰
         </button>

@@ -332,6 +332,7 @@ export async function finalizePayment(req: Request, res: Response) {
       },
       data: {
         status: "FINALIZED",
+        finalizedAt: new Date(),
       },
     });
 
