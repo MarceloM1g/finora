@@ -126,9 +126,6 @@ export async function deletePayment(req: Request, res: Response) {
       where: {
         userId: req.user.id,
         id,
-        status: {
-          not: "FINALIZED",
-        },
       },
     });
 

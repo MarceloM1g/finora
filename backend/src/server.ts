@@ -11,6 +11,13 @@ import dashboardRoutes from "./routes/dashboard.route.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.get("/health", (_req, res) => {
+  return res.status(200).json({
+    status: "ok",
+    timestamp: new Date().toISOString(),
+  });
+});
+
 app.use(
   cors({
     origin: ["http://localhost:5173", "https://finora-phi-tawny.vercel.app"],
