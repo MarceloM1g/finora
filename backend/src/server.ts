@@ -9,7 +9,7 @@ import paymentRoutes from "./routes/payment.routes.js";
 import dashboardRoutes from "./routes/dashboard.route.js";
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.get("/health", (_req, res) => {
   return res.status(200).json({
@@ -34,6 +34,16 @@ app.use("/clients", clientRoutes);
 app.use("/payments", paymentRoutes);
 app.use("/dashboard", dashboardRoutes);
 
-app.listen(PORT, () => {
-  console.log(`Servidor rodando na porta ${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`[STARTUP] Finora iniciado na porta ${PORT}`);
+  console.log(`[STARTUP] Ambiente: ${process.env.NODE_ENV}`);
+  console.log(`[STARTUP] Processo PID: ${process.pid}`);
+});
+
+process.on("uncaughtException", (error) => {
+  console.error("[FATAL] Uncaught Exception:", error);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[FATAL] Unhandled Rejection:", reason);
 });
